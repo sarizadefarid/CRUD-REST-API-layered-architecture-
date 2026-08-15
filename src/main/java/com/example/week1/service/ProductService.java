@@ -12,14 +12,19 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 
+import static com.example.week1.config.CacheConfig.PRODUCTS_CACHE;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
 public class ProductService {
-
+    private static final Logger log = LoggerFactory.getLogger(ProductService.class);
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
 
@@ -42,7 +47,6 @@ public class ProductService {
         return mapToResponse(savedProduct);
     }
 
-    // Multi-table write transaction requirement (20 points)
     @Transactional
     public ProductResponse createProductWithCategoryUpdate(ProductRequest request) {
         Category category = categoryRepository.findById(request.getCategoryId())
@@ -66,13 +70,16 @@ public class ProductService {
                 .map(this::mapToResponse);
     }
 
+    @Cacheable(value = PRODUCTS_CACHE, key = "#id")
     @Transactional(readOnly = true)
     public ProductResponse findById(Long id) {
+        log.info("Cache MISS - loading product {} from database", id);
         Product product = productRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Product not found with id: " + id));
         return mapToResponse(product);
     }
 
+    @CacheEvict(value = PRODUCTS_CACHE, key = "#id")
     @Transactional
     public ProductResponse update(Long id, ProductRequest request) {
         Product product = productRepository.findById(id)
@@ -89,6 +96,7 @@ public class ProductService {
         return mapToResponse(updatedProduct);
     }
 
+    @CacheEvict(value = PRODUCTS_CACHE, key = "#id")
     @Transactional
     public void delete(Long id) {
         if (!productRepository.existsById(id)) {
@@ -113,7 +121,6 @@ public class ProductService {
                 .collect(Collectors.toList());
     }
 
-    // Dynamic search / filtering using Specification API
     @Transactional(readOnly = true)
     public List<ProductResponse> getDynamicProducts(String title, Double minPrice, Double maxPrice, Long categoryId) {
         Specification<Product> spec = (root, query, criteriaBuilder) -> {
@@ -121,8 +128,7 @@ public class ProductService {
 
             if (title != null && !title.trim().isEmpty()) {
                 predicates.add(criteriaBuilder.like(
-                        criteriaBuilder.lower(root.get("title")), "%" + title.toLowerCase() + "%"
-                ));
+                        criteriaBuilder.lower(root.get("title")), "%" + title.toLowerCase() + "%"));
             }
 
             if (minPrice != null) {
@@ -146,7 +152,6 @@ public class ProductService {
                 .collect(Collectors.toList());
     }
 
-    // N+1 Query Fix 1: JOIN FETCH metodu
     @Transactional(readOnly = true)
     public List<ProductResponse> findAllWithCategoryFetch() {
         return productRepository.findAllWithCategoryJoinFetch()
@@ -155,7 +160,6 @@ public class ProductService {
                 .collect(Collectors.toList());
     }
 
-    // N+1 Query Fix 2: EntityGraph metodu
     @Transactional(readOnly = true)
     public List<ProductResponse> findAllWithCategoryEntityGraph() {
         return productRepository.findAllWithCategoryEntityGraph()
