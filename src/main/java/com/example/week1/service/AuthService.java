@@ -17,6 +17,7 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final EmailNotificationService emailNotificationService;
 
     public AuthResponse register(RegisterRequest request) {
         if (userRepository.existsByUsername(request.getUsername())) {
@@ -29,6 +30,8 @@ public class AuthService {
         user.setPassword(passwordEncoder.encode(request.getPassword()));
 
         userRepository.save(user);
+
+        emailNotificationService.sendWelcomeEmail(user.getEmail(), user.getUsername());
 
         String jwtToken = jwtService.generateToken(user.getUsername());
         return new AuthResponse(jwtToken);
