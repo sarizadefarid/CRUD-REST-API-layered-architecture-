@@ -15,9 +15,13 @@ import java.net.MalformedURLException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class FileStorageService {
@@ -104,5 +108,33 @@ public class FileStorageService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Unsupported file type: " + contentType + ". Allowed types: " + allowedContentTypesRaw);
         }
+    }
+
+    /**
+     * Deletes stored files whose last-modified time is older than the given retention
+     * period. Used by the scheduled daily cleanup job. Returns the number of files deleted.
+     */
+    public int deleteFilesOlderThan(int retentionDays) {
+        Instant cutoff = Instant.now().minus(retentionDays, ChronoUnit.DAYS);
+        int deletedCount = 0;
+
+        try (var files = Files.list(storageLocation)) {
+            List<Path> candidates = files.filter(Files::isRegularFile).collect(Collectors.toList());
+            for (Path path : candidates) {
+                FileTime lastModified = Files.getLastModifiedTime(path);
+                if (lastModified.toInstant().isBefore(cutoff)) {
+                    try {
+                        Files.deleteIfExists(path);
+                        deletedCount++;
+                    } catch (IOException e) {
+                        // Skip files that can't be deleted (e.g. in-use) and continue the sweep.
+                    }
+                }
+            }
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to scan upload directory for cleanup: " + storageLocation, e);
+        }
+
+        return deletedCount;
     }
 }
