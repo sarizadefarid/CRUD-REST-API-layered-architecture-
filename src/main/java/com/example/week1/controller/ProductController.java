@@ -3,6 +3,7 @@ package com.example.week1.controller;
 import com.example.week1.dto.product.ProductRequest;
 import com.example.week1.dto.product.ProductResponse;
 import com.example.week1.service.ProductService;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -13,6 +14,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/products")
+@Tag(name = "Products", description = "Product catalog CRUD, search, filtering, and cached lookups")
 public class ProductController {
 
     private final ProductService productService;
